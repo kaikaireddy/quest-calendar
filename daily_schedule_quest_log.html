@@ -1,0 +1,1339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Calendar & Quest Log</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <!-- Canvas Confetti -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.2/dist/confetti.browser.min.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background-color: #f8fafd;
+            color: #1f1f1f;
+        }
+        .font-mono {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        /* Custom subtle scrollbars matching Google Calendar */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #dadce0;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #bdc1c6;
+        }
+        .gcal-card-shadow {
+            box-shadow: 0 1px 2px 0 rgba(60,64,67,0.3), 0 1px 3px 1px rgba(60,64,67,0.15);
+        }
+        .gcal-event-block {
+            transition: transform 0.12s ease, box-shadow 0.12s ease;
+        }
+        .gcal-event-block:hover {
+            box-shadow: 0 2px 6px rgba(60,64,67,0.28);
+            z-index: 25 !important;
+        }
+    </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden select-none sm:select-auto">
+
+    <!-- Top Google Calendar Style Header Bar -->
+    <header class="h-16 bg-[#f8fafd] border-b border-slate-200/90 px-3 sm:px-5 flex items-center justify-between gap-2 flex-shrink-0 z-30">
+        <!-- Left: Sidebar Toggle, Google Calendar 24 Icon, Title, Today & Arrows -->
+        <div class="flex items-center gap-2 sm:gap-4 min-w-0">
+            <button onclick="toggleSidebar()" title="Main menu" class="w-10 h-10 rounded-full hover:bg-slate-200/70 flex items-center justify-center text-slate-600 transition-colors flex-shrink-0">
+                <i class="fa-solid fa-bars text-base"></i>
+            </button>
+
+            <!-- Calendar 24 Logo Badge -->
+            <div class="flex items-center gap-2.5 flex-shrink-0">
+                <div class="w-9 h-9 rounded-xl bg-white border border-slate-200 shadow-xs flex flex-col items-center justify-center overflow-hidden relative">
+                    <div class="w-full h-2 bg-[#1a73e8]"></div>
+                    <span id="logoDayNum" class="text-[15px] font-bold text-[#1a73e8] leading-none mt-0.5">24</span>
+                </div>
+                <span class="text-lg sm:text-[21px] font-normal text-slate-700 tracking-tight hidden md:inline">Calendar</span>
+            </div>
+
+            <!-- Today Button + Prev/Next Arrows + Current Month/Year -->
+            <div class="flex items-center gap-1.5 sm:gap-2 ml-1 sm:ml-4">
+                <button onclick="jumpToToday()" class="px-3.5 py-1.5 rounded-full bg-white hover:bg-slate-100 border border-slate-300 text-xs sm:text-sm font-medium text-slate-700 transition-colors">
+                    Today
+                </button>
+                <div class="flex items-center">
+                    <button onclick="navigatePeriod(-1)" title="Previous" class="w-8 h-8 rounded-full hover:bg-slate-200/70 flex items-center justify-center text-slate-600 transition-colors">
+                        <i class="fa-solid fa-chevron-left text-xs"></i>
+                    </button>
+                    <button onclick="navigatePeriod(1)" title="Next" class="w-8 h-8 rounded-full hover:bg-slate-200/70 flex items-center justify-center text-slate-600 transition-colors">
+                        <i class="fa-solid fa-chevron-right text-xs"></i>
+                    </button>
+                </div>
+                <h1 id="headerMonthYear" class="text-base sm:text-[21px] font-normal text-slate-800 truncate ml-1">
+                    November 2026
+                </h1>
+            </div>
+        </div>
+
+        <!-- Right: Quest Stats Pills (XP/Streak & Screen Cap), AI Plan, Sync, View Switcher -->
+        <div class="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
+            <!-- Screen Time & XP Pill -->
+            <div class="hidden xl:flex items-center gap-2.5 bg-white border border-slate-200 rounded-full px-3 py-1 text-xs">
+                <span class="flex items-center gap-1 font-semibold text-amber-600 font-mono" title="Screen Time Used / 2h 30m Max">
+                    <i class="fa-solid fa-desktop text-[11px]"></i>
+                    <span id="headerScreenRatio">0/150m</span>
+                </span>
+                <span class="w-px h-3.5 bg-slate-200"></span>
+                <span class="flex items-center gap-1 font-semibold text-orange-600 font-mono">
+                    <i class="fa-solid fa-fire text-[11px]"></i>
+                    <span id="streakCountDisplay">0d</span>
+                </span>
+                <span class="w-px h-3.5 bg-slate-200"></span>
+                <span class="flex items-center gap-1 font-semibold text-[#1a73e8] font-mono">
+                    <i class="fa-solid fa-bolt text-[11px]"></i>
+                    <span id="xpPointsDisplay">0 XP</span>
+                </span>
+            </div>
+
+            <!-- AI Plan Button -->
+            <button onclick="openAIPlannerModal()" title="AI Schedule Planner" class="px-3 py-1.5 rounded-full bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-xs font-semibold flex items-center gap-1.5 transition-colors">
+                <i class="fa-solid fa-wand-magic-sparkles text-xs"></i>
+                <span class="hidden sm:inline">AI Plan</span>
+            </button>
+
+            <!-- Google Cal Import/Sync Button -->
+            <button onclick="openGCalModal()" title="Google Calendar Sync & .ICS" class="px-3 py-1.5 rounded-full bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-colors">
+                <i class="fa-brands fa-google text-[#1a73e8] text-xs"></i>
+                <span class="hidden md:inline">Sync</span>
+            </button>
+
+            <!-- Focus Timer Button -->
+            <button onclick="openTimerForActiveTask()" title="Start Focus Timer" class="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 flex items-center justify-center transition-colors">
+                <i class="fa-solid fa-stopwatch text-xs"></i>
+            </button>
+
+            <!-- View Switcher Dropdown / Pill (Week / Day / List) -->
+            <div class="relative">
+                <select id="viewModeSelect" onchange="setViewMode(this.value)" aria-label="Calendar View" class="appearance-none bg-white hover:bg-slate-100 border border-slate-300 rounded-full pl-3.5 pr-8 py-1.5 text-xs sm:text-sm font-medium text-slate-700 cursor-pointer focus:outline-none focus:border-[#1a73e8]">
+                    <option value="week">Week</option>
+                    <option value="day">Day</option>
+                    <option value="list">Checklist</option>
+                </select>
+                <i class="fa-solid fa-caret-down text-xs text-slate-600 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Body Workspace (Left Sidebar + Right White Rounded Calendar Canvas) -->
+    <div class="flex-1 flex overflow-hidden">
+
+        <!-- Left Google Calendar Sidebar -->
+        <aside id="leftSidebar" class="w-64 bg-[#f8fafd] px-3 py-3 flex flex-col gap-4 overflow-y-auto flex-shrink-0 transition-all duration-200 hidden md:flex">
+            <!-- "+ Create" Floating Pill Button -->
+            <div>
+                <button onclick="openAddModal()" class="gcal-card-shadow bg-white hover:bg-[#edf2fa] text-slate-800 font-medium text-sm px-5 py-3.5 rounded-2xl inline-flex items-center gap-3 transition-all">
+                    <svg width="24" height="24" viewBox="0 0 36 36">
+                        <path fill="#34A853" d="M16 16v14h4V20z"></path>
+                        <path fill="#4285F4" d="M30 16H20l-4 4h14z"></path>
+                        <path fill="#FBBC05" d="M6 16v4h10l4-4z"></path>
+                        <path fill="#EA4335" d="M20 16V6h-4v14z"></path>
+                    </svg>
+                    <span>Create</span>
+                    <i class="fa-solid fa-caret-down text-xs text-slate-500 ml-1"></i>
+                </button>
+            </div>
+
+            <!-- Mini Month Calendar Widget -->
+            <div class="px-1">
+                <div class="flex items-center justify-between mb-2">
+                    <span id="miniCalMonthLabel" class="text-xs font-semibold text-slate-700 pl-1">November 2026</span>
+                    <div class="flex items-center gap-0.5">
+                        <button onclick="changeMiniMonth(-1)" class="w-6 h-6 rounded-full hover:bg-slate-200/80 flex items-center justify-center text-slate-600 text-[10px]">
+                            <i class="fa-solid fa-chevron-left"></i>
+                        </button>
+                        <button onclick="changeMiniMonth(1)" class="w-6 h-6 rounded-full hover:bg-slate-200/80 flex items-center justify-center text-slate-600 text-[10px]">
+                            <i class="fa-solid fa-chevron-right"></i>
+                        </button>
+                    </div>
+                </div>
+                <div class="grid grid-cols-7 text-center text-[10px] font-medium text-slate-500 mb-1">
+                    <span>S</span><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span>
+                </div>
+                <div id="miniCalendarGrid" class="grid grid-cols-7 gap-y-0.5 text-center text-[11px]">
+                    <!-- Rendered dynamically -->
+                </div>
+            </div>
+
+            <!-- Quest Progress & Screen Time Summary Card inside Sidebar -->
+            <div class="bg-white border border-slate-200/90 rounded-2xl p-3 space-y-2.5">
+                <div class="flex items-center justify-between">
+                    <span class="text-[11px] font-bold text-slate-700">Today's Quest Progress</span>
+                    <span id="sidebarCompletionPct" class="text-[11px] font-mono font-bold text-[#1a73e8]">0%</span>
+                </div>
+                <div class="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
+                    <div id="sidebarProgressBar" class="bg-[#1a73e8] h-full rounded-full transition-all duration-300" style="width: 0%"></div>
+                </div>
+                <div class="flex items-center justify-between text-[11px] pt-0.5">
+                    <span class="text-slate-500">Screen Cap (2h 30m)</span>
+                    <span id="sidebarScreenLeft" class="font-mono font-semibold text-amber-600">150m left</span>
+                </div>
+            </div>
+
+            <!-- My Calendars (Category Filters styled like Google Calendar Checkboxes) -->
+            <div class="px-1 space-y-1.5">
+                <div class="flex items-center justify-between text-xs font-semibold text-slate-700 py-1">
+                    <span>My calendars</span>
+                    <i class="fa-solid fa-chevron-up text-[10px] text-slate-500"></i>
+                </div>
+                <label class="flex items-center gap-2.5 py-1 px-1.5 rounded-lg hover:bg-slate-200/60 cursor-pointer text-xs text-slate-700">
+                    <input type="checkbox" checked onchange="toggleCategoryVisibility('offline', this.checked)" class="w-3.5 h-3.5 rounded accent-[#0b8043]">
+                    <span class="truncate">Offline & Maker Quests</span>
+                </label>
+                <label class="flex items-center gap-2.5 py-1 px-1.5 rounded-lg hover:bg-slate-200/60 cursor-pointer text-xs text-slate-700">
+                    <input type="checkbox" checked onchange="toggleCategoryVisibility('screen', this.checked)" class="w-3.5 h-3.5 rounded accent-[#1a73e8]">
+                    <span class="truncate">Coding & Screen Sprints</span>
+                </label>
+                <label class="flex items-center gap-2.5 py-1 px-1.5 rounded-lg hover:bg-slate-200/60 cursor-pointer text-xs text-slate-700">
+                    <input type="checkbox" checked onchange="toggleCategoryVisibility('workout', this.checked)" class="w-3.5 h-3.5 rounded accent-[#8e24aa]">
+                    <span class="truncate">Garage Workout</span>
+                </label>
+                <label class="flex items-center gap-2.5 py-1 px-1.5 rounded-lg hover:bg-slate-200/60 cursor-pointer text-xs text-slate-700">
+                    <input type="checkbox" checked onchange="toggleCategoryVisibility('break', this.checked)" class="w-3.5 h-3.5 rounded accent-[#e67c73]">
+                    <span class="truncate">Meals, Prep & Breaks</span>
+                </label>
+            </div>
+
+            <!-- Other Calendars -->
+            <div class="px-1 space-y-1.5">
+                <div class="flex items-center justify-between text-xs font-semibold text-slate-700 py-1">
+                    <span>Other calendars</span>
+                    <div class="flex items-center gap-2">
+                        <button onclick="loadDefaultTemplateForDay()" title="Fill selected day with default routine" class="text-[10px] text-[#1a73e8] hover:underline font-medium">
+                            Load Template
+                        </button>
+                        <button onclick="clearSelectedDay()" title="Delete all events on selected day" class="text-[10px] text-rose-600 hover:underline font-medium">
+                            Clear Day
+                        </button>
+                    </div>
+                </div>
+                <label class="flex items-center gap-2.5 py-1 px-1.5 rounded-lg hover:bg-slate-200/60 cursor-pointer text-xs text-slate-700">
+                    <input type="checkbox" id="toggleHolidaysChk" checked onchange="renderCalendar()" class="w-3.5 h-3.5 rounded accent-[#0b8043]">
+                    <span class="truncate">Holidays in United States</span>
+                </label>
+            </div>
+        </aside>
+
+        <!-- Main White Rounded Calendar Card Area -->
+        <main class="flex-1 bg-white md:rounded-tl-3xl md:border-t md:border-l border-slate-200/90 flex flex-col overflow-hidden relative shadow-xs">
+
+            <!-- Calendar Grid View (Week or Day Mode) -->
+            <div id="calendarGridWrapper" class="flex-1 flex flex-col overflow-hidden">
+                <!-- Sticky Day Column Headers + All-Day Row -->
+                <div class="border-b border-slate-200 flex-shrink-0 bg-white z-20">
+                    <div id="dayHeadersRow" class="grid grid-cols-[56px_repeat(7,minmax(0,1fr))] items-center pt-2 pb-1">
+                        <!-- Timezone label -->
+                        <div class="text-[10px] text-slate-400 text-right pr-2 self-end pb-1">GMT-8</div>
+                        <!-- Columns injected via JS -->
+                    </div>
+                    <!-- All-Day Holiday / Banner Row -->
+                    <div id="allDayRow" class="grid grid-cols-[56px_repeat(7,minmax(0,1fr))] items-center pb-1.5 min-h-[24px]">
+                        <div></div>
+                        <!-- All-day badges injected via JS -->
+                    </div>
+                </div>
+
+                <!-- Scrollable Hourly Time Grid -->
+                <div id="timeGridScrollContainer" class="flex-1 overflow-y-auto relative">
+                    <div id="timeGridCanvas" class="grid grid-cols-[56px_repeat(7,minmax(0,1fr))] relative" style="height: 1152px;">
+                        <!-- 24 Hours x 48px = 1152px; Rendered via JS -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- Interactive Checklist View (When switched to "Checklist") -->
+            <div id="checklistViewWrapper" class="hidden flex-1 overflow-y-auto p-4 sm:p-6 bg-slate-50/60">
+                <div class="max-w-3xl mx-auto space-y-3" id="checklistContainer">
+                    <!-- Checklist items injected via JS -->
+                </div>
+            </div>
+
+            <!-- Mobile Floating "+ Create" Button -->
+            <button onclick="openAddModal()" class="md:hidden fixed bottom-5 right-5 z-30 w-14 h-14 rounded-2xl bg-white gcal-card-shadow flex items-center justify-center text-[#1a73e8]">
+                <i class="fa-solid fa-plus text-xl"></i>
+            </button>
+        </main>
+    </div>
+
+    <!-- Add / Edit Event Modal (Clean Google Calendar Light Modal) -->
+    <div id="editModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-[1px] flex items-center justify-center p-4">
+        <div class="bg-white border border-slate-200 rounded-3xl max-w-md w-full p-6 shadow-2xl">
+            <div class="flex items-center justify-between mb-4">
+                <h3 id="editModalHeading" class="text-lg font-semibold text-slate-800">Add Title & Time</h3>
+                <button onclick="closeEditModal()" class="w-8 h-8 rounded-full hover:bg-slate-100 text-slate-500 flex items-center justify-center">
+                    <i class="fa-solid fa-xmark text-sm"></i>
+                </button>
+            </div>
+            <form id="editBlockForm" onsubmit="saveBlockForm(event)" class="space-y-4">
+                <input type="hidden" id="editBlockId">
+                <div>
+                    <input type="text" id="editBlockTitle" required placeholder="Add title (e.g., 15 Minutes Outside)" class="w-full px-1 py-2 border-b-2 border-slate-200 focus:border-[#1a73e8] text-lg font-medium text-slate-800 focus:outline-none">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-medium text-slate-500 mb-1">Start Time</label>
+                        <input type="time" id="editBlockStartTime" class="w-full px-3 py-2 rounded-xl bg-slate-100 border border-slate-200 text-sm font-mono text-slate-800 focus:outline-none focus:border-[#1a73e8]">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-slate-500 mb-1">Duration (mins)</label>
+                        <input type="number" id="editBlockDuration" min="5" max="360" required class="w-full px-3 py-2 rounded-xl bg-slate-100 border border-slate-200 text-sm font-mono text-slate-800 focus:outline-none focus:border-[#1a73e8]">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-500 mb-1">Calendar Category</label>
+                    <select id="editBlockCategory" class="w-full px-3 py-2 rounded-xl bg-slate-100 border border-slate-200 text-sm text-slate-800 focus:outline-none focus:border-[#1a73e8]">
+                        <option value="offline">Offline & Maker Quests (Green)</option>
+                        <option value="screen">Coding & Screen Sprints (Blue)</option>
+                        <option value="workout">Garage Workout (Purple - Excluded)</option>
+                        <option value="break">Meals, Prep & Breaks (Coral)</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-500 mb-1">Description / Notes</label>
+                    <input type="text" id="editBlockDesc" placeholder="Add description" class="w-full px-3 py-2 rounded-xl bg-slate-100 border border-slate-200 text-sm text-slate-800 focus:outline-none focus:border-[#1a73e8]">
+                </div>
+                <div class="flex items-center justify-between pt-2">
+                    <button type="button" id="deleteBlockModalBtn" onclick="deleteEditingBlock()" class="hidden px-3 py-2 rounded-full hover:bg-rose-50 text-rose-600 text-xs font-semibold">
+                        <i class="fa-solid fa-trash mr-1"></i>Delete
+                    </button>
+                    <div class="flex items-center gap-2 ml-auto">
+                        <button type="button" onclick="closeEditModal()" class="px-4 py-2 rounded-full hover:bg-slate-100 text-slate-600 text-xs font-semibold">
+                            Cancel
+                        </button>
+                        <button type="submit" class="px-5 py-2 rounded-full bg-[#1a73e8] hover:bg-[#1557b0] text-white text-xs font-semibold shadow-sm">
+                            Save
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- AI Schedule Planner Modal -->
+    <div id="aiPlannerModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-[1px] flex items-center justify-center p-4">
+        <div class="bg-white border border-slate-200 rounded-3xl max-w-lg w-full p-6 shadow-2xl">
+            <div class="flex items-center justify-between mb-3">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center">
+                        <i class="fa-solid fa-wand-magic-sparkles text-sm"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-base font-bold text-slate-800">AI Schedule Planner</h3>
+                        <p class="text-xs text-slate-500">Editing <span id="aiTargetDateText" class="font-semibold text-[#1a73e8]">Selected Day</span></p>
+                    </div>
+                </div>
+                <button onclick="closeAIPlannerModal()" class="w-8 h-8 rounded-full hover:bg-slate-100 text-slate-500 flex items-center justify-center">
+                    <i class="fa-solid fa-xmark text-sm"></i>
+                </button>
+            </div>
+            <textarea id="aiPlannerPrompt" rows="3" placeholder="e.g., Add 45m Coding Sprint #1 and 45m Coding Sprint #2 (90m total left today)..." class="w-full p-3 rounded-2xl bg-slate-100 border border-slate-200 text-sm text-slate-800 focus:outline-none focus:border-[#1a73e8]"></textarea>
+            <div class="flex flex-wrap gap-1.5 my-3">
+                <button type="button" onclick="setAIPrompt('Add 45m Coding Sprint #1 at 12:35 PM and 45m Coding Sprint #2 at 3:40 PM')" class="text-[11px] px-2.5 py-1 rounded-full bg-blue-50 hover:bg-blue-100 text-[#1a73e8] font-medium">
+                    + 90m Coding Split (45m + 45m)
+                </button>
+                <button type="button" onclick="setAIPrompt('Add 30m Robotics Tinkering and 20m Rubik\'s Cube Speed Solves')" class="text-[11px] px-2.5 py-1 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-medium">
+                    + Robotics & Rubik's Cube
+                </button>
+            </div>
+            <div class="flex items-center gap-2 pt-1">
+                <button type="button" id="aiRunAddBtn" onclick="runAIPlanner('add')" class="flex-1 py-2.5 px-4 rounded-full bg-[#1a73e8] hover:bg-[#1557b0] text-white font-semibold text-xs">
+                    AI Add to Day
+                </button>
+                <button type="button" id="aiRunReplaceBtn" onclick="runAIPlanner('replace')" class="flex-1 py-2.5 px-4 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs">
+                    Rebuild Whole Day
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Google Calendar Sync & .ICS Modal -->
+    <div id="gcalModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-[1px] flex items-center justify-center p-4">
+        <div class="bg-white border border-slate-200 rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <i class="fa-brands fa-google text-[#1a73e8] text-lg"></i>
+                    <h3 class="text-base font-bold text-slate-800">Google Calendar Sync</h3>
+                </div>
+                <button onclick="closeGCalModal()" class="w-8 h-8 rounded-full hover:bg-slate-100 text-slate-500 flex items-center justify-center">
+                    <i class="fa-solid fa-xmark text-sm"></i>
+                </button>
+            </div>
+            <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-2">
+                <div class="text-xs font-bold text-slate-700">1. Instant .ICS File Import / Export (No Setup)</div>
+                <p class="text-xs text-slate-600 leading-relaxed">
+                    In Google Calendar on your computer: <strong>Settings (Gear) → Import & export → Export</strong>, unzip the file, and upload your <code>.ics</code> here to load every day, month, and year.
+                </p>
+                <div class="flex gap-2 pt-1">
+                    <label class="flex-1 py-2 px-3 rounded-full bg-[#1a73e8] hover:bg-[#1557b0] text-white font-semibold text-xs text-center cursor-pointer">
+                        Import .ICS File
+                        <input type="file" accept=".ics,text/calendar" onchange="handleICSFileUpload(event)" class="hidden">
+                    </label>
+                    <button type="button" onclick="downloadDayAsICS()" class="py-2 px-4 rounded-full bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 font-semibold text-xs">
+                        Export Day .ICS
+                    </button>
+                </div>
+            </div>
+            <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-2">
+                <div class="text-xs font-bold text-slate-700">2. Live OAuth Client ID (Optional)</div>
+                <input type="text" id="gcalClientIdInput" placeholder="xxxxxxxxxxxx-xxxx.apps.googleusercontent.com" class="w-full px-3 py-2 rounded-xl bg-white border border-slate-300 text-xs font-mono text-slate-800">
+                <button type="button" onclick="connectAndPullGoogleCalendar()" class="w-full py-2 px-3 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs">
+                    Connect & Pull Selected Day
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Focus Timer Modal -->
+    <div id="timerModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-[1px] flex items-center justify-center p-4">
+        <div class="bg-white border border-slate-200 rounded-3xl max-w-sm w-full p-6 shadow-2xl text-center relative">
+            <button onclick="closeTimerModal()" class="absolute top-4 right-4 w-8 h-8 rounded-full hover:bg-slate-100 text-slate-500 flex items-center justify-center">
+                <i class="fa-solid fa-xmark text-sm"></i>
+            </button>
+            <span class="text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-blue-50 text-[#1a73e8]">Focus Timer</span>
+            <h3 id="modalTaskTitle" class="text-base font-bold text-slate-800 mt-3 line-clamp-1">Block Title</h3>
+            <p id="modalTaskTime" class="text-xs font-mono text-slate-500 mt-0.5">12:35 PM – 1:20 PM</p>
+            <div class="my-5">
+                <span id="timerDisplay" class="text-4xl font-extrabold font-mono text-slate-800">45:00</span>
+                <p id="timerStatus" class="text-xs text-slate-500 mt-1">Ready</p>
+            </div>
+            <div class="flex items-center justify-center gap-2">
+                <button onclick="toggleTimer()" class="flex-1 py-2.5 px-4 rounded-full bg-[#1a73e8] hover:bg-[#1557b0] text-white font-semibold text-xs">
+                    <span id="playPauseText">Start</span>
+                </button>
+                <button onclick="resetTimer()" class="py-2.5 px-4 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs">
+                    Reset
+                </button>
+            </div>
+            <button onclick="completeCurrentTimerTask()" class="w-full mt-2.5 py-2.5 px-4 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-semibold text-xs">
+                Mark Complete Now
+            </button>
+        </div>
+    </div>
+
+    <!-- Toast Container -->
+    <div id="toastContainer" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Google Identity Services -->
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+
+    <script>
+        // ==========================================
+        // DEFAULT SCHEDULE DATA (2h 30m Screen Cap)
+        // ==========================================
+        const SCREEN_TIME_CAP_MINS = 150; // 2 hours 30 minutes max
+
+        const defaultScheduleData = [
+            { id: 1, origStart: 515, origEnd: 520, duration: 5, title: "Get ready for the day", desc: "Brush teeth, get dressed & set daily goal.", category: "break" },
+            { id: 2, origStart: 520, origEnd: 580, duration: 60, title: "Reading", desc: "1 hour of Stuart Gibbs on Kindle.", category: "offline" },
+            { id: 3, origStart: 580, origEnd: 595, duration: 15, title: "15-Minute Math Sprint", desc: "Competition warm-up problems on paper.", category: "offline" },
+            { id: 4, origStart: 595, origEnd: 640, duration: 45, title: "Magna-Tiles Engineering Challenge", desc: "Build suspension bridge or target tower.", category: "offline" },
+            { id: 5, origStart: 640, origEnd: 645, duration: 5, title: "5-Minute Snack Break", desc: "Snack & water refill.", category: "break" },
+            { id: 6, origStart: 645, origEnd: 675, duration: 30, title: "Garage Workout", desc: "Pushups, squats, pull-ups & core (Excluded from screen time).", category: "workout" },
+            { id: 7, origStart: 675, origEnd: 705, duration: 30, title: "CrunchLabs Build & Modding", desc: "Tinker & mod CrunchLabs build.", category: "offline" },
+            { id: 8, origStart: 705, origEnd: 735, duration: 30, title: "Lunch Break", desc: "30-minute lunch.", category: "break" },
+            { id: 9, origStart: 735, origEnd: 750, duration: 15, title: "15 Minutes Outside", desc: "Fresh air & basketball/tennis wall right before coding.", category: "offline" },
+            { id: 10, origStart: 750, origEnd: 815, duration: 65, title: "Coding Sprint #1", desc: "Sonia Surfer, MotionFit, or APEX 500 on Mac mini.", category: "screen" },
+            { id: 11, origStart: 815, origEnd: 860, duration: 45, title: "Play with Your Brother", desc: "Slamwich, Costco Monopoly, or Magna-Tiles battle.", category: "offline" },
+            { id: 12, origStart: 860, origEnd: 915, duration: 55, title: "Screen-Free Maker & Lab Block", desc: "Cardboard marble run, paper airplanes, or Rubik's cube.", category: "offline" },
+            { id: 13, origStart: 915, origEnd: 955, duration: 40, title: "Paper Game Blueprinting", desc: "Sketch level maps & tracks on paper.", category: "offline" },
+            { id: 14, origStart: 955, origEnd: 1020, duration: 65, title: "Coding Sprint #2", desc: "Wrap up coding goals to finish strong at 5:00 PM.", category: "screen" }
+        ];
+
+        // US Holidays lookup for All-Day Banner Badges (like Thanksgiving / Black Friday in screenshot)
+        const usHolidaysMap = {
+            '2026-11-26': 'Thanksgiving',
+            '2026-11-27': 'Black Friday',
+            '2026-12-25': 'Christmas Day',
+            '2026-01-01': "New Year's Day",
+            '2026-07-04': 'Independence Day',
+            '2026-10-31': 'Halloween'
+        };
+
+        // Date Helpers
+        function formatDateToKey(d) {
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        }
+        function parseKeyToDate(key) {
+            const [y, m, d] = key.split('-').map(Number);
+            return new Date(y, m - 1, d);
+        }
+        function getTodayKey() {
+            return formatDateToKey(new Date());
+        }
+
+        // Persistent Storage (Compatible with previous version!)
+        const MULTI_DAY_STORE_KEY = 'questMultiDayArchive_v1';
+        let multiDayStore = JSON.parse(localStorage.getItem(MULTI_DAY_STORE_KEY)) || {};
+        let selectedDateKey = getTodayKey();
+        let miniCalYear = parseKeyToDate(selectedDateKey).getFullYear();
+        let miniCalMonth = parseKeyToDate(selectedDateKey).getMonth();
+        let viewMode = 'week'; // 'week' | 'day' | 'list'
+        let visibleCategories = { offline: true, screen: true, workout: true, break: true };
+
+        function ensureDayRecord(dateKey) {
+            if (!multiDayStore[dateKey]) {
+                // Untouched days stay completely empty until you add events or load a template
+                multiDayStore[dateKey] = {
+                    items: [],
+                    completed: {}
+                };
+            }
+            return multiDayStore[dateKey];
+        }
+
+        function persistStore() {
+            localStorage.setItem(MULTI_DAY_STORE_KEY, JSON.stringify(multiDayStore));
+        }
+
+        // Dynamic Ripple Computation for any Day Key
+        function getComputedItemsForDay(dateKey) {
+            const rec = ensureDayRecord(dateKey);
+            let cursor = rec.items.length > 0 ? (rec.items[0].customStart ?? rec.items[0].origStart ?? 515) : 515;
+            return rec.items.map((item, idx) => {
+                const dur = Number(item.duration) || 15;
+                let start = idx === 0 ? cursor : cursor;
+                if (typeof item.customStart === 'number' && !isNaN(item.customStart)) {
+                    start = item.customStart;
+                }
+                const end = start + dur;
+                const isDone = Boolean(rec.completed[item.id]);
+                if (isDone && typeof rec.completed[item.id] === 'number') {
+                    cursor = rec.completed[item.id];
+                } else {
+                    cursor = end;
+                }
+                return { ...item, dynStart: start, dynEnd: end, isDone };
+            });
+        }
+
+        // Formatting Helpers
+        function formatMinsToTime(totalMins) {
+            const clamped = ((Math.round(totalMins) % 1440) + 1440) % 1440;
+            let hrs = Math.floor(clamped / 60);
+            const mins = clamped % 60;
+            const ampm = hrs >= 12 ? 'PM' : 'AM';
+            hrs = hrs % 12 || 12;
+            return `${hrs}:${String(mins).padStart(2, '0')} ${ampm}`;
+        }
+        function minsTo24HourInput(totalMins) {
+            const clamped = ((Math.round(totalMins) % 1440) + 1440) % 1440;
+            return `${String(Math.floor(clamped / 60)).padStart(2, '0')}:${String(clamped % 60).padStart(2, '0')}`;
+        }
+        function parse24HourInputToMins(val) {
+            if (!val || !val.includes(':')) return null;
+            const [h, m] = val.split(':').map(Number);
+            return (isNaN(h) || isNaN(m)) ? null : h * 60 + m;
+        }
+        function escapeHtml(str) {
+            return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        }
+
+        // Google Calendar Category Colors
+        function getEventColorStyle(cat, isDone) {
+            const styles = {
+                offline: { bg: '#0b8043', border: '#086636', text: '#ffffff', lightBg: 'bg-emerald-50 border-emerald-200 text-emerald-900' },
+                screen:  { bg: '#1a73e8', border: '#1557b0', text: '#ffffff', lightBg: 'bg-blue-50 border-blue-200 text-blue-900' },
+                workout: { bg: '#8e24aa', border: '#6a1b9a', text: '#ffffff', lightBg: 'bg-purple-50 border-purple-200 text-purple-900' },
+                break:   { bg: '#e67c73', border: '#d9534f', text: '#ffffff', lightBg: 'bg-rose-50 border-rose-200 text-rose-900' },
+                prep:    { bg: '#e67c73', border: '#d9534f', text: '#ffffff', lightBg: 'bg-rose-50 border-rose-200 text-rose-900' }
+            };
+            const s = styles[cat] || styles.offline;
+            return {
+                ...s,
+                opacity: isDone ? '0.58' : '1'
+            };
+        }
+
+        // Navigation Controls
+        function toggleSidebar() {
+            const sb = document.getElementById('leftSidebar');
+            sb.classList.toggle('hidden');
+            sb.classList.toggle('flex');
+        }
+
+        function setViewMode(mode) {
+            viewMode = mode;
+            document.getElementById('viewModeSelect').value = mode;
+            renderCalendar();
+        }
+
+        function selectDate(dateKey) {
+            selectedDateKey = dateKey;
+            const dt = parseKeyToDate(dateKey);
+            miniCalYear = dt.getFullYear();
+            miniCalMonth = dt.getMonth();
+            renderCalendar();
+        }
+
+        function jumpToToday() {
+            selectDate(getTodayKey());
+            scrollToCurrentTime();
+        }
+
+        function navigatePeriod(dir) {
+            const dt = parseKeyToDate(selectedDateKey);
+            const step = viewMode === 'week' ? 7 * dir : dir;
+            dt.setDate(dt.getDate() + step);
+            selectDate(formatDateToKey(dt));
+        }
+
+        function changeMiniMonth(delta) {
+            miniCalMonth += delta;
+            if (miniCalMonth < 0) { miniCalMonth = 11; miniCalYear--; }
+            if (miniCalMonth > 11) { miniCalMonth = 0; miniCalYear++; }
+            renderMiniCalendar();
+        }
+
+        function toggleCategoryVisibility(cat, checked) {
+            visibleCategories[cat] = checked;
+            if (cat === 'break') visibleCategories.prep = checked;
+            renderCalendar();
+        }
+
+        // Render Mini Month Calendar in Left Sidebar
+        function renderMiniCalendar() {
+            const monthDate = new Date(miniCalYear, miniCalMonth, 1);
+            document.getElementById('miniCalMonthLabel').textContent = monthDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+
+            const firstWeekday = monthDate.getDay();
+            const daysInMonth = new Date(miniCalYear, miniCalMonth + 1, 0).getDate();
+            const prevMonthDays = new Date(miniCalYear, miniCalMonth, 0).getDate();
+            const todayKey = getTodayKey();
+
+            let cells = '';
+            // Leading days from previous month
+            for (let i = firstWeekday - 1; i >= 0; i--) {
+                const dayNum = prevMonthDays - i;
+                cells += `<span class="w-6 h-6 mx-auto flex items-center justify-center text-slate-400 rounded-full">${dayNum}</span>`;
+            }
+            // Current month days
+            for (let d = 1; d <= daysInMonth; d++) {
+                const key = `${miniCalYear}-${String(miniCalMonth + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+                const isToday = key === todayKey;
+                const isSelected = key === selectedDateKey;
+                let cls = 'w-6 h-6 mx-auto flex items-center justify-center rounded-full cursor-pointer transition-colors ';
+                if (isToday) {
+                    cls += 'bg-[#1a73e8] text-white font-bold';
+                } else if (isSelected) {
+                    cls += 'bg-blue-100 text-[#1a73e8] font-bold';
+                } else {
+                    cls += 'text-slate-700 hover:bg-slate-200/80';
+                }
+                cells += `<button type="button" onclick="selectDate('${key}')" class="${cls}">${d}</button>`;
+            }
+            document.getElementById('miniCalendarGrid').innerHTML = cells;
+        }
+
+        // Get Array of Dates for Week View (Sun–Sat) or Day View (1 Day)
+        function getVisibleDates() {
+            const sel = parseKeyToDate(selectedDateKey);
+            if (viewMode === 'day') return [sel];
+            const startOfWeek = new Date(sel);
+            startOfWeek.setDate(sel.getDate() - sel.getDay());
+            return Array.from({ length: 7 }, (_, i) => {
+                const d = new Date(startOfWeek);
+                d.setDate(startOfWeek.getDate() + i);
+                return d;
+            });
+        }
+
+        // Main Calendar & Checklist Renderer
+        function renderCalendar() {
+            const selDate = parseKeyToDate(selectedDateKey);
+            const todayKey = getTodayKey();
+            document.getElementById('logoDayNum').textContent = new Date().getDate();
+            document.getElementById('headerMonthYear').textContent = selDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+
+            renderMiniCalendar();
+            updateStatsAndXP();
+
+            const gridWrap = document.getElementById('calendarGridWrapper');
+            const listWrap = document.getElementById('checklistViewWrapper');
+
+            if (viewMode === 'list') {
+                gridWrap.classList.add('hidden');
+                listWrap.classList.remove('hidden');
+                renderChecklistView();
+                return;
+            }
+
+            gridWrap.classList.remove('hidden');
+            listWrap.classList.add('hidden');
+
+            const dates = getVisibleDates();
+            const colCount = dates.length;
+            const gridColsClass = colCount === 1
+                ? 'grid-cols-[56px_minmax(0,1fr)]'
+                : 'grid-cols-[56px_repeat(7,minmax(0,1fr))]';
+
+            // 1. Render Day Headers (SUN 22, MON 23, TUE 24 with blue circle on Today)
+            const dayHeadersRow = document.getElementById('dayHeadersRow');
+            dayHeadersRow.className = `grid ${gridColsClass} items-center pt-2 pb-1`;
+            let headersHtml = `<div class="text-[10px] text-slate-400 text-right pr-2 self-end pb-1">GMT-8</div>`;
+            dates.forEach(d => {
+                const key = formatDateToKey(d);
+                const isToday = key === todayKey;
+                const isSelected = key === selectedDateKey;
+                const dayAbbr = d.toLocaleDateString('en-US', { weekday: 'short' }).toUpperCase();
+                const dayNum = d.getDate();
+
+                const numCircleCls = isToday
+                    ? 'w-10 h-10 rounded-full bg-[#1a73e8] text-white text-xl font-normal flex items-center justify-center mx-auto mt-0.5'
+                    : (isSelected
+                        ? 'w-10 h-10 rounded-full bg-blue-50 text-[#1a73e8] text-xl font-normal flex items-center justify-center mx-auto mt-0.5'
+                        : 'w-10 h-10 rounded-full hover:bg-slate-100 text-slate-700 text-xl font-normal flex items-center justify-center mx-auto mt-0.5');
+
+                headersHtml += `
+                    <div onclick="selectDate('${key}')" class="text-center cursor-pointer select-none">
+                        <div class="text-[11px] font-medium ${isToday ? 'text-[#1a73e8]' : 'text-slate-500'}">${dayAbbr}</div>
+                        <div class="${numCircleCls}">${dayNum}</div>
+                    </div>
+                `;
+            });
+            dayHeadersRow.innerHTML = headersHtml;
+
+            // 2. Render All-Day Row (US Holidays like Thanksgiving / Black Friday)
+            const allDayRow = document.getElementById('allDayRow');
+            allDayRow.className = `grid ${gridColsClass} items-center pb-1.5 min-h-[24px]`;
+            const showHolidays = document.getElementById('toggleHolidaysChk')?.checked;
+            let allDayHtml = `<div></div>`;
+            dates.forEach(d => {
+                const key = formatDateToKey(d);
+                const holiday = showHolidays ? usHolidaysMap[key] : null;
+                allDayHtml += `
+                    <div class="px-0.5 border-l border-slate-200/80 min-h-[22px] flex items-center">
+                        ${holiday ? `<div class="w-full px-2 py-0.5 rounded bg-[#0b8043] text-white text-[11px] font-medium truncate">${escapeHtml(holiday)}</div>` : ''}
+                    </div>
+                `;
+            });
+            allDayRow.innerHTML = allDayHtml;
+
+            // 3. Render Hourly Grid & Event Blocks
+            const canvas = document.getElementById('timeGridCanvas');
+            canvas.className = `grid ${gridColsClass} relative`;
+            const hourHeight = 48; // 48px per hour = 0.8px per minute
+
+            // Left Hour Labels Column (1 AM to 11 PM)
+            let hoursColHtml = `<div class="relative select-none">`;
+            for (let h = 1; h < 24; h++) {
+                const label = h === 12 ? '12 PM' : (h > 12 ? `${h - 12} PM` : `${h} AM`);
+                hoursColHtml += `
+                    <div style="top: ${h * hourHeight - 7}px" class="absolute right-2 text-[10px] text-slate-400 font-normal">
+                        ${label}
+                    </div>
+                `;
+            }
+            hoursColHtml += `</div>`;
+
+            // Current time red line calculation
+            const now = new Date();
+            const nowMins = now.getHours() * 60 + now.getMinutes();
+            const redLineTop = (nowMins / 60) * hourHeight;
+
+            // Day Columns
+            let dayColsHtml = '';
+            dates.forEach(d => {
+                const key = formatDateToKey(d);
+                const isToday = key === todayKey;
+                const items = getComputedItemsForDay(key).filter(it => visibleCategories[it.category] !== false);
+
+                // Horizontal hour lines
+                let linesHtml = '';
+                for (let h = 0; h < 24; h++) {
+                    linesHtml += `<div onclick="quickCreateAtHour('${key}', ${h})" style="top: ${h * hourHeight}px; height: ${hourHeight}px;" class="absolute inset-x-0 border-b border-slate-200/80 hover:bg-blue-50/30 cursor-pointer"></div>`;
+                }
+
+                // Red current-time indicator line on Today (just like screenshot!)
+                let redLineHtml = '';
+                if (isToday) {
+                    redLineHtml = `
+                        <div style="top: ${redLineTop}px;" class="absolute inset-x-0 z-20 pointer-events-none flex items-center">
+                            <div class="w-2.5 h-2.5 rounded-full bg-[#ea4335] -ml-1.5 shadow-xs"></div>
+                            <div class="flex-1 h-[2px] bg-[#ea4335]"></div>
+                        </div>
+                    `;
+                }
+
+                // Event Blocks
+                const eventsHtml = items.map(ev => {
+                    const topPx = (ev.dynStart / 60) * hourHeight;
+                    const heightPx = Math.max(18, (ev.duration / 60) * hourHeight - 1.5);
+                    const cStyle = getEventColorStyle(ev.category, ev.isDone);
+                    const isCompact = ev.duration <= 25;
+
+                    return `
+                        <div onclick="event.stopPropagation(); openEditModal('${key}', ${ev.id})"
+                             style="top: ${topPx}px; height: ${heightPx}px; background-color: ${cStyle.bg}; border-left: 3px solid ${cStyle.border}; opacity: ${cStyle.opacity};"
+                             class="gcal-event-block absolute left-0.5 right-1 rounded-md px-1.5 py-0.5 text-white cursor-pointer overflow-hidden z-10 flex ${isCompact ? 'items-center gap-1' : 'flex-col justify-start'}">
+                            <div class="flex items-center gap-1 min-w-0 w-full">
+                                <button type="button" onclick="event.stopPropagation(); toggleTaskComplete('${key}', ${ev.id})" title="Mark Complete" class="w-3.5 h-3.5 rounded-xs border border-white/80 flex items-center justify-center flex-shrink-0 hover:bg-white/20">
+                                    ${ev.isDone ? '<i class="fa-solid fa-check text-[9px]"></i>' : ''}
+                                </button>
+                                <span class="text-[11px] font-semibold truncate ${ev.isDone ? 'line-through' : ''}">
+                                    ${escapeHtml(ev.title)}
+                                </span>
+                            </div>
+                            ${!isCompact ? `<span class="text-[10px] text-white/90 font-normal truncate pl-4">${formatMinsToTime(ev.dynStart)} – ${formatMinsToTime(ev.dynEnd)}</span>` : ''}
+                        </div>
+                    `;
+                }).join('');
+
+                dayColsHtml += `
+                    <div class="relative border-l border-slate-200/90 h-full">
+                        ${linesHtml}
+                        ${redLineHtml}
+                        ${eventsHtml}
+                    </div>
+                `;
+            });
+
+            canvas.innerHTML = hoursColHtml + dayColsHtml;
+        }
+
+        // Render Checklist Mode (When user switches top dropdown to "Checklist")
+        function renderChecklistView() {
+            const items = getComputedItemsForDay(selectedDateKey);
+            const container = document.getElementById('checklistContainer');
+            const readable = parseKeyToDate(selectedDateKey).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+
+            let html = `
+                <div class="flex flex-wrap items-center justify-between gap-2 bg-white border border-slate-200 rounded-2xl p-4">
+                    <div>
+                        <h2 class="text-base font-bold text-slate-800">${readable}</h2>
+                        <p class="text-xs text-slate-500">${items.length === 0 ? 'Nothing scheduled on this day yet.' : 'Check off tasks early or late — upcoming times adjust automatically!'}</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        ${items.length > 0 ? `<button onclick="clearSelectedDay()" class="px-3.5 py-2 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-semibold">Delete All</button>` : ''}
+                        <button onclick="loadDefaultTemplateForDay()" class="px-3.5 py-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold">Load Template</button>
+                        <button onclick="openAddModal()" class="px-4 py-2 rounded-full bg-[#1a73e8] text-white text-xs font-semibold">+ Add Block</button>
+                    </div>
+                </div>
+            `;
+
+            if (items.length === 0) {
+                html += `
+                    <div class="bg-white border border-dashed border-slate-300 rounded-2xl p-8 text-center text-slate-500 text-xs">
+                        This day is empty. Click <strong>+ Add Block</strong> or <strong>Load Template</strong> to add events.
+                    </div>
+                `;
+            }
+
+            items.forEach(ev => {
+                const cStyle = getEventColorStyle(ev.category, ev.isDone);
+                html += `
+                    <div class="bg-white border border-slate-200 rounded-2xl p-3.5 flex items-center justify-between gap-3 ${ev.isDone ? 'opacity-65' : ''}">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <button onclick="toggleTaskComplete('${selectedDateKey}', ${ev.id})" class="w-5 h-5 rounded-md border-2 flex items-center justify-center flex-shrink-0 ${ev.isDone ? 'bg-[#0b8043] border-[#0b8043] text-white' : 'border-slate-300'}">
+                                ${ev.isDone ? '<i class="fa-solid fa-check text-[10px]"></i>' : ''}
+                            </button>
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-2">
+                                    <span class="w-2.5 h-2.5 rounded-full flex-shrink-0" style="background-color: ${cStyle.bg};"></span>
+                                    <span class="text-sm font-semibold text-slate-800 truncate ${ev.isDone ? 'line-through text-slate-400' : ''}">${escapeHtml(ev.title)}</span>
+                                </div>
+                                <div class="text-xs text-slate-500 font-mono mt-0.5 pl-4">
+                                    ${formatMinsToTime(ev.dynStart)} – ${formatMinsToTime(ev.dynEnd)} (${ev.duration}m)
+                                </div>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-1.5 flex-shrink-0">
+                            <button onclick="openTimerModal('${selectedDateKey}', ${ev.id})" title="Start Focus Timer" class="w-8 h-8 rounded-full hover:bg-slate-100 text-slate-600 flex items-center justify-center">
+                                <i class="fa-solid fa-play text-xs"></i>
+                            </button>
+                            <button onclick="openEditModal('${selectedDateKey}', ${ev.id})" title="Edit Event" class="w-8 h-8 rounded-full hover:bg-slate-100 text-slate-600 flex items-center justify-center">
+                                <i class="fa-solid fa-pen text-xs"></i>
+                            </button>
+                        </div>
+                    </div>
+                `;
+            });
+
+            container.innerHTML = html;
+        }
+
+        function clearSelectedDay() {
+            multiDayStore[selectedDateKey] = {
+                items: [],
+                completed: {}
+            };
+            persistStore();
+            renderCalendar();
+            showToast(`Deleted all events on ${selectedDateKey}`);
+        }
+
+        function loadDefaultTemplateForDay() {
+            multiDayStore[selectedDateKey] = {
+                items: JSON.parse(JSON.stringify(defaultScheduleData)),
+                completed: {}
+            };
+            persistStore();
+            renderCalendar();
+            showToast(`Loaded default routine onto ${selectedDateKey}`);
+        }
+
+        function confirmReset() {
+            clearSelectedDay();
+        }
+
+        // Toggle Complete + Ripple Upcoming Times
+        function toggleTaskComplete(dateKey, taskId) {
+            const rec = ensureDayRecord(dateKey);
+            const computed = getComputedItemsForDay(dateKey);
+            const taskObj = computed.find(t => t.id === taskId);
+            if (!taskObj) return;
+
+            if (rec.completed[taskId]) {
+                delete rec.completed[taskId];
+                showToast(`Unchecked "${taskObj.title}"`);
+            } else {
+                const now = new Date();
+                const nowMins = now.getHours() * 60 + now.getMinutes();
+                rec.completed[taskId] = (dateKey === getTodayKey()) ? nowMins : taskObj.dynEnd;
+                showToast(`Completed "${taskObj.title}"!`);
+
+                const remaining = rec.items.filter(t => !rec.completed[t.id]);
+                if (remaining.length === 0 && typeof confetti === 'function') {
+                    confetti({ particleCount: 80, spread: 65, origin: { y: 0.6 } });
+                }
+            }
+
+            persistStore();
+            renderCalendar();
+        }
+
+        // Update Top & Sidebar Stats (2h 30m Screen Cap, XP, Streak)
+        function updateStatsAndXP() {
+            const todayItems = getComputedItemsForDay(selectedDateKey);
+            const total = todayItems.length;
+            const done = todayItems.filter(t => t.isDone).length;
+            const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+
+            const screenDone = todayItems.filter(t => t.isDone && t.category === 'screen').reduce((a, b) => a + (Number(b.duration) || 0), 0);
+            const screenLeft = Math.max(0, SCREEN_TIME_CAP_MINS - screenDone);
+
+            document.getElementById('sidebarCompletionPct').textContent = `${pct}%`;
+            document.getElementById('sidebarProgressBar').style.width = `${pct}%`;
+            document.getElementById('sidebarScreenLeft').textContent = `${screenLeft}m left`;
+            document.getElementById('headerScreenRatio').textContent = `${screenDone}/${SCREEN_TIME_CAP_MINS}m`;
+
+            let totalXP = 0;
+            Object.keys(multiDayStore).forEach(k => {
+                const r = multiDayStore[k];
+                if (!r?.items || !r?.completed) return;
+                r.items.forEach(it => {
+                    if (r.completed[it.id]) {
+                        const mult = it.category === 'workout' ? 1.5 : (it.category === 'offline' ? 1.25 : 1.0);
+                        totalXP += Math.round((Number(it.duration) || 10) * 10 * mult);
+                    }
+                });
+            });
+            document.getElementById('xpPointsDisplay').textContent = `${totalXP.toLocaleString()} XP`;
+
+            // Streak count
+            let streak = 0;
+            let d = new Date();
+            const hasDone = (k) => multiDayStore[k]?.completed && Object.keys(multiDayStore[k].completed).length > 0;
+            if (!hasDone(formatDateToKey(d))) d.setDate(d.getDate() - 1);
+            while (hasDone(formatDateToKey(d))) {
+                streak++;
+                d.setDate(d.getDate() - 1);
+            }
+            document.getElementById('streakCountDisplay').textContent = `${streak}d`;
+        }
+
+        // ==========================================
+        // ADD / EDIT / DELETE EVENT MODAL
+        // ==========================================
+        let editingDateKey = selectedDateKey;
+
+        function quickCreateAtHour(dateKey, hour) {
+            selectedDateKey = dateKey;
+            editingDateKey = dateKey;
+            openAddModal(hour * 60);
+        }
+
+        function openAddModal(defaultStartMins = null) {
+            editingDateKey = selectedDateKey;
+            document.getElementById('editModalHeading').textContent = `New Event (${selectedDateKey})`;
+            document.getElementById('editBlockId').value = '';
+            document.getElementById('editBlockTitle').value = '';
+            document.getElementById('editBlockDesc').value = '';
+            document.getElementById('editBlockStartTime').value = defaultStartMins !== null ? minsTo24HourInput(defaultStartMins) : '12:35';
+            document.getElementById('editBlockDuration').value = 30;
+            document.getElementById('editBlockCategory').value = 'offline';
+            document.getElementById('deleteBlockModalBtn').classList.add('hidden');
+            document.getElementById('editModal').classList.remove('hidden');
+        }
+
+        function openEditModal(dateKey, taskId) {
+            editingDateKey = dateKey;
+            const computed = getComputedItemsForDay(dateKey);
+            const task = computed.find(t => t.id === taskId);
+            if (!task) return;
+
+            document.getElementById('editModalHeading').textContent = `Edit Event (${dateKey})`;
+            document.getElementById('editBlockId').value = task.id;
+            document.getElementById('editBlockTitle').value = task.title;
+            document.getElementById('editBlockDesc').value = task.desc || '';
+            document.getElementById('editBlockStartTime').value = minsTo24HourInput(task.dynStart);
+            document.getElementById('editBlockDuration').value = task.duration;
+            document.getElementById('editBlockCategory').value = task.category;
+            document.getElementById('deleteBlockModalBtn').classList.remove('hidden');
+            document.getElementById('editModal').classList.remove('hidden');
+        }
+
+        function closeEditModal() {
+            document.getElementById('editModal').classList.add('hidden');
+        }
+
+        function saveBlockForm(e) {
+            e.preventDefault();
+            const rec = ensureDayRecord(editingDateKey);
+            const idRaw = document.getElementById('editBlockId').value;
+            const title = document.getElementById('editBlockTitle').value.trim();
+            const desc = document.getElementById('editBlockDesc').value.trim();
+            const startMins = parse24HourInputToMins(document.getElementById('editBlockStartTime').value);
+            const duration = Math.max(5, parseInt(document.getElementById('editBlockDuration').value, 10) || 30);
+            const category = document.getElementById('editBlockCategory').value;
+
+            if (!title) return;
+
+            if (idRaw) {
+                const idx = rec.items.findIndex(t => t.id === Number(idRaw));
+                if (idx !== -1) {
+                    rec.items[idx].title = title;
+                    rec.items[idx].desc = desc;
+                    rec.items[idx].duration = duration;
+                    rec.items[idx].category = category;
+                    if (startMins !== null) rec.items[idx].customStart = startMins;
+                }
+                showToast(`Updated "${title}"`);
+            } else {
+                const maxId = rec.items.reduce((m, t) => Math.max(m, t.id), 0);
+                const s = startMins !== null ? startMins : 720;
+                rec.items.push({
+                    id: maxId + 1,
+                    origStart: s,
+                    origEnd: s + duration,
+                    customStart: s,
+                    duration,
+                    title,
+                    desc,
+                    category
+                });
+                rec.items.sort((a, b) => (a.customStart ?? a.origStart) - (b.customStart ?? b.origStart));
+                showToast(`Added "${title}"`);
+            }
+
+            persistStore();
+            closeEditModal();
+            renderCalendar();
+        }
+
+        function deleteEditingBlock() {
+            const idNum = Number(document.getElementById('editBlockId').value);
+            const rec = ensureDayRecord(editingDateKey);
+            rec.items = rec.items.filter(t => t.id !== idNum);
+            delete rec.completed[idNum];
+            persistStore();
+            closeEditModal();
+            renderCalendar();
+            showToast('Event deleted');
+        }
+
+        // ==========================================
+        // AI PLANNER & GOOGLE CALENDAR SYNC
+        // ==========================================
+        function openAIPlannerModal() {
+            document.getElementById('aiTargetDateText').textContent = selectedDateKey;
+            document.getElementById('aiPlannerModal').classList.remove('hidden');
+        }
+        function closeAIPlannerModal() {
+            document.getElementById('aiPlannerModal').classList.add('hidden');
+        }
+        function setAIPrompt(txt) {
+            document.getElementById('aiPlannerPrompt').value = txt;
+        }
+
+        async function runAIPlanner(mode) {
+            const promptText = document.getElementById('aiPlannerPrompt').value.trim();
+            if (!promptText) return;
+            showToast('AI Planner updating schedule...');
+
+            let generated = null;
+            try {
+                const apiKey = "";
+                const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        contents: [{ parts: [{ text: `Create schedule blocks for ${selectedDateKey} (${mode} mode): ${promptText}` }] }],
+                        systemInstruction: { parts: [{ text: 'Return ONLY JSON {"blocks":[{"title":"...","desc":"...","duration":30,"category":"offline|screen|workout|break","startMins":755}]}.' }] },
+                        generationConfig: { responseMimeType: 'application/json' }
+                    })
+                });
+                if (resp.ok) {
+                    const data = await resp.json();
+                    const parsed = JSON.parse(data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}');
+                    if (Array.isArray(parsed.blocks)) generated = parsed.blocks;
+                }
+            } catch (e) {}
+
+            if (!generated) {
+                generated = [{ title: promptText.slice(0, 50), desc: 'Planned via AI', duration: 45, category: 'offline' }];
+            }
+
+            const rec = ensureDayRecord(selectedDateKey);
+            if (mode === 'replace') {
+                rec.items = [];
+                rec.completed = {};
+            }
+            let maxId = rec.items.reduce((m, t) => Math.max(m, t.id), 0);
+            let cursor = rec.items.length > 0 ? (rec.items[rec.items.length - 1].origEnd || 540) : 540;
+
+            generated.forEach(b => {
+                maxId++;
+                const dur = Math.max(5, parseInt(b.duration, 10) || 30);
+                const start = typeof b.startMins === 'number' ? b.startMins : cursor;
+                rec.items.push({
+                    id: maxId,
+                    origStart: start,
+                    origEnd: start + dur,
+                    customStart: start,
+                    duration: dur,
+                    title: b.title || 'Planned Event',
+                    desc: b.desc || '',
+                    category: ['offline', 'screen', 'workout', 'break'].includes(b.category) ? b.category : 'offline'
+                });
+                cursor = start + dur;
+            });
+
+            persistStore();
+            closeAIPlannerModal();
+            renderCalendar();
+            showToast('AI updated your calendar!');
+        }
+
+        function openGCalModal() {
+            document.getElementById('gcalClientIdInput').value = localStorage.getItem('gcalOAuthClientId') || '';
+            document.getElementById('gcalModal').classList.remove('hidden');
+        }
+        function closeGCalModal() {
+            document.getElementById('gcalModal').classList.add('hidden');
+        }
+
+        function handleICSFileUpload(e) {
+            const file = e.target.files?.[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                const text = String(ev.target?.result || '').replace(/\r?\n[ \t]/g, '');
+                const blocks = text.split('BEGIN:VEVENT').slice(1);
+                let count = 0;
+                blocks.forEach(b => {
+                    const sum = b.match(/SUMMARY(?:;[^:]*)?:([^\r\n]+)/);
+                    const dtS = b.match(/DTSTART(?:;[^:]*)?:(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2}))?/);
+                    if (!sum || !dtS) return;
+                    const key = `${dtS[1]}-${dtS[2]}-${dtS[3]}`;
+                    const mins = (dtS[4] ? parseInt(dtS[4], 10) : 9) * 60 + (dtS[5] ? parseInt(dtS[5], 10) : 0);
+                    const rec = ensureDayRecord(key);
+                    const maxId = rec.items.reduce((m, t) => Math.max(m, t.id), 0);
+                    rec.items.push({
+                        id: maxId + 1,
+                        origStart: mins,
+                        origEnd: mins + 30,
+                        customStart: mins,
+                        duration: 30,
+                        title: sum[1].trim(),
+                        desc: 'Imported from Google Calendar',
+                        category: 'offline'
+                    });
+                    count++;
+                });
+                persistStore();
+                closeGCalModal();
+                renderCalendar();
+                showToast(`Imported ${count} Google Calendar event(s)!`);
+            };
+            reader.readAsText(file);
+        }
+
+        function downloadDayAsICS() {
+            const items = getComputedItemsForDay(selectedDateKey);
+            const dClean = selectedDateKey.replace(/-/g, '');
+            const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0'];
+            items.forEach(it => {
+                const sh = String(Math.floor(it.dynStart / 60)).padStart(2, '0');
+                const sm = String(it.dynStart % 60).padStart(2, '0');
+                const eh = String(Math.floor(it.dynEnd / 60)).padStart(2, '0');
+                const em = String(it.dynEnd % 60).padStart(2, '0');
+                lines.push('BEGIN:VEVENT', `DTSTART:${dClean}T${sh}${sm}00`, `DTEND:${dClean}T${eh}${em}00`, `SUMMARY:${it.title}`, 'END:VEVENT');
+            });
+            lines.push('END:VCALENDAR');
+            const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = `calendar-${selectedDateKey}.ics`;
+            a.click();
+        }
+
+        function connectAndPullGoogleCalendar() {
+            const clientId = document.getElementById('gcalClientIdInput').value.trim();
+            if (!clientId) return showToast('Enter your Google OAuth Client ID first');
+            localStorage.setItem('gcalOAuthClientId', clientId);
+            if (!window.google?.accounts?.oauth2) return showToast('Google Sign-In still loading...');
+            const client = google.accounts.oauth2.initTokenClient({
+                client_id: clientId,
+                scope: 'https://www.googleapis.com/auth/calendar.readonly',
+                callback: async (res) => {
+                    if (!res?.access_token) return;
+                    const tMin = new Date(`${selectedDateKey}T00:00:00`).toISOString();
+                    const tMax = new Date(`${selectedDateKey}T23:59:59`).toISOString();
+                    const r = await fetch(`https://www.googleapis.com/calendar/v3/calendars/primary/events?timeMin=${encodeURIComponent(tMin)}&timeMax=${encodeURIComponent(tMax)}&singleEvents=true`, {
+                        headers: { Authorization: `Bearer ${res.access_token}` }
+                    });
+                    const data = await r.json();
+                    const rec = ensureDayRecord(selectedDateKey);
+                    let maxId = rec.items.reduce((m, t) => Math.max(m, t.id), 0);
+                    (data.items || []).forEach(ev => {
+                        if (!ev.start?.dateTime) return;
+                        const s = new Date(ev.start.dateTime);
+                        const e = ev.end?.dateTime ? new Date(ev.end.dateTime) : new Date(s.getTime() + 1800000);
+                        const sm = s.getHours() * 60 + s.getMinutes();
+                        const dur = Math.max(10, Math.round((e - s) / 60000));
+                        rec.items.push({ id: ++maxId, origStart: sm, origEnd: sm + dur, customStart: sm, duration: dur, title: ev.summary || 'Google Event', desc: '', category: 'offline' });
+                    });
+                    persistStore();
+                    closeGCalModal();
+                    renderCalendar();
+                    showToast('Synced Google Calendar events!');
+                }
+            });
+            client.requestAccessToken();
+        }
+
+        // ==========================================
+        // FOCUS TIMER & TOASTS
+        // ==========================================
+        let activeTimerTask = null;
+        let timerSecondsLeft = 0;
+        let timerInterval = null;
+
+        function openTimerForActiveTask() {
+            const items = getComputedItemsForDay(selectedDateKey);
+            const next = items.find(t => !t.isDone) || items[0];
+            if (next) openTimerModal(selectedDateKey, next.id);
+        }
+
+        function openTimerModal(dateKey, taskId) {
+            const items = getComputedItemsForDay(dateKey);
+            const task = items.find(t => t.id === taskId);
+            if (!task) return;
+            clearInterval(timerInterval);
+            timerInterval = null;
+            activeTimerTask = { dateKey, ...task };
+            timerSecondsLeft = (Number(task.duration) || 15) * 60;
+            document.getElementById('modalTaskTitle').textContent = task.title;
+            document.getElementById('modalTaskTime').textContent = `${formatMinsToTime(task.dynStart)} – ${formatMinsToTime(task.dynEnd)}`;
+            document.getElementById('playPauseText').textContent = 'Start';
+            document.getElementById('timerStatus').textContent = 'Ready';
+            updateTimerDisplay();
+            document.getElementById('timerModal').classList.remove('hidden');
+        }
+
+        function closeTimerModal() {
+            clearInterval(timerInterval);
+            timerInterval = null;
+            document.getElementById('timerModal').classList.add('hidden');
+        }
+
+        function updateTimerDisplay() {
+            const m = Math.floor(timerSecondsLeft / 60);
+            const s = timerSecondsLeft % 60;
+            document.getElementById('timerDisplay').textContent = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+        }
+
+        function toggleTimer() {
+            if (timerInterval) {
+                clearInterval(timerInterval);
+                timerInterval = null;
+                document.getElementById('playPauseText').textContent = 'Resume';
+                document.getElementById('timerStatus').textContent = 'Paused';
+            } else {
+                document.getElementById('playPauseText').textContent = 'Pause';
+                document.getElementById('timerStatus').textContent = 'Focusing...';
+                timerInterval = setInterval(() => {
+                    if (timerSecondsLeft > 0) {
+                        timerSecondsLeft--;
+                        updateTimerDisplay();
+                    } else {
+                        clearInterval(timerInterval);
+                        timerInterval = null;
+                        document.getElementById('timerStatus').textContent = 'Time Up!';
+                        showToast('Focus timer finished!');
+                    }
+                }, 1000);
+            }
+        }
+
+        function resetTimer() {
+            if (!activeTimerTask) return;
+            clearInterval(timerInterval);
+            timerInterval = null;
+            timerSecondsLeft = (Number(activeTimerTask.duration) || 15) * 60;
+            document.getElementById('playPauseText').textContent = 'Start';
+            document.getElementById('timerStatus').textContent = 'Reset';
+            updateTimerDisplay();
+        }
+
+        function completeCurrentTimerTask() {
+            if (activeTimerTask) {
+                toggleTaskComplete(activeTimerTask.dateKey, activeTimerTask.id);
+                closeTimerModal();
+            }
+        }
+
+        function showToast(msg) {
+            const container = document.getElementById('toastContainer');
+            const el = document.createElement('div');
+            el.className = 'bg-slate-900 text-white text-xs font-medium px-4 py-2.5 rounded-full shadow-lg';
+            el.textContent = msg;
+            container.appendChild(el);
+            setTimeout(() => el.remove(), 2600);
+        }
+
+        function scrollToCurrentTime() {
+            const scroller = document.getElementById('timeGridScrollContainer');
+            if (scroller) {
+                // Scroll smoothly to ~7:30 AM so the 8:35 AM schedule & 11 AM red line are centered
+                scroller.scrollTop = 7.5 * 48;
+            }
+        }
+
+        // Initial Boot
+        renderCalendar();
+        scrollToCurrentTime();
+        setInterval(renderCalendar, 60000); // Update red current-time line every minute
+    </script>
+</body>
+</html>
